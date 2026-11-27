@@ -518,8 +518,8 @@ class SystemGraphicsLaunchTest(unittest.TestCase):
             self.assertEqual(run.call_count, 2)
             for call in run.call_args_list:
                 self.assertEqual(call.args[0][:3], ["/selected/proton", "runinprefix", "reg.exe"])
-            self.assertEqual(execute.call_args.args[:2], (str(runtime / "run-proton.py"),
-                                                         [str(runtime / "run-proton.py"), *command]))
+            self.assertEqual(execute.call_args.args[:2], (sys.executable,
+                                                         [sys.executable, str(runtime / "run-proton.py"), *command]))
 
     def runtime(self, root):
         runtime = root / "system_vulkan" / ("a" * 64)
@@ -562,7 +562,7 @@ class SystemGraphicsLaunchTest(unittest.TestCase):
             env = MODULE["apply_config"](base, config, "42")
             command = ["/selected/proton", "waitforexitandrun", "game with spaces.exe"]
             launch, result = MODULE["system_graphics_launch"](command, env)
-            self.assertEqual(launch, [str(runtime / "run-proton.py"), *command])
+            self.assertEqual(launch, [sys.executable, str(runtime / "run-proton.py"), *command])
             self.assertEqual(result["HYBRIS_BC_TEXTURES"], "dxvk")
             self.assertEqual(result["VK_LAYER_PATH"], f"{runtime}/wsi:{runtime}/lib")
             self.assertEqual(result["VK_INSTANCE_LAYERS"], "VK_LAYER_window_system_integration:VK_LAYER_HYBRIS_compat")
@@ -592,7 +592,7 @@ class SystemGraphicsLaunchTest(unittest.TestCase):
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(b"component")
             launch, result = MODULE["system_graphics_launch"](command, env)
-            self.assertEqual(launch, [str(runtime / "run-proton.py"), *command])
+            self.assertEqual(launch, [sys.executable, str(runtime / "run-proton.py"), *command])
             self.assertEqual(result["VK_INSTANCE_LAYERS"],
                              "VK_LAYER_window_system_integration:VK_LAYER_DROIDDECK_xclipse:VK_LAYER_HYBRIS_compat")
             self.assertEqual(result["VK_LAYER_PATH"], f"{runtime}/wsi:{runtime}/lib:/usr/local/lib/droiddeck-xclipse")
@@ -620,8 +620,16 @@ class SystemGraphicsLaunchTest(unittest.TestCase):
                         if name == "run-proton.py":
                             target.chmod(0o755)
             (runtime / "run-proton.py").chmod(0o644)
-            with self.assertRaises(MODULE["SystemGraphicsError"]):
-                MODULE["system_graphics_launch"](command, env)
+            launch, _ = MODULE["system_graphics_launch"](command, env)
+            self.assertEqual(launch, [sys.executable, str(runtime / "run-proton.py"), *command])
+            with patch.object(os, "access", return_value=False), patch.object(os, "execvpe") as execute:
+                with self.assertRaisesRegex(MODULE["SystemGraphicsError"], "wrapper is not readable"):
+                    MODULE["exec_proton"](command, env)
+                execute.assert_not_called()
+            with patch.object(sys, "executable", ""), patch.object(os, "execvpe") as execute:
+                with self.assertRaisesRegex(MODULE["SystemGraphicsError"], "interpreter is not executable"):
+                    MODULE["exec_proton"](command, env)
+                execute.assert_not_called()
             with self.assertRaises(MODULE["SystemGraphicsError"]):
                 MODULE["system_graphics_launch"](command, dict(env, DROIDDECK_POWERVR_RUNTIME="relative"))
 
@@ -645,8 +653,8 @@ class SystemGraphicsLaunchTest(unittest.TestCase):
             self.assertEqual(stopped.exception.code, 23)
             execute.assert_called_once()
             path, args, actual_env = execute.call_args.args
-            self.assertEqual(path, str(runtime / "run-proton.py"))
-            self.assertEqual(args, [path, *selected])
+            self.assertEqual(path, sys.executable)
+            self.assertEqual(args, [path, str(runtime / "run-proton.py"), *selected])
             self.assertEqual(actual_env["WINESERVER"], "/sync-pack/wineserver")
             self.assertEqual(actual_env["DD_SYNC_PACK"], "selected")
 
