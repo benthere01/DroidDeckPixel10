@@ -185,14 +185,18 @@ index ffad695..ffc8e28 100644
  }
  
  gamescope::Rc<CVulkanTexture> vulkan_create_1d_lut(uint32_t size)
-@@ -3219,7 +3257,19 @@ extern bool g_bOutputHDREnabled;
+@@ -3219,7 +3257,24 @@ extern bool g_bOutputHDREnabled;
  
  bool vulkan_make_swapchain( VulkanOutput_t *pOutput )
  {
 -	uint32_t imageCount = pOutput->surfaceCaps.minImageCount + 1;
 +	// Re-query on resize as well as initial creation.
-+	if ( g_device.vk.GetPhysicalDeviceSurfaceCapabilitiesKHR( g_device.physDev(), pOutput->surface, &pOutput->surfaceCaps ) != VK_SUCCESS )
++	const VkResult capsResult = g_device.vk.GetPhysicalDeviceSurfaceCapabilitiesKHR( g_device.physDev(), pOutput->surface, &pOutput->surfaceCaps );
++	if ( capsResult != VK_SUCCESS )
++	{
++		vk_log.errorf( "Nested swapchain surface capability query failed: VkResult=%d", int(capsResult) );
 +		return false;
++	}
 +	gamescope::NestedSwapchainConfig config;
 +	if ( !gamescope::ChooseNestedSwapchainConfig( pOutput->surfaceCaps, g_device.supportsMutableSwapchain(), g_nOutputWidth, g_nOutputHeight, config ) )
 +	{
@@ -202,6 +206,7 @@ index ffad695..ffc8e28 100644
 +	pOutput->copyToSwapchain = config.copy;
 +	g_nOutputWidth = config.extent.width;
 +	g_nOutputHeight = config.extent.height;
++	vk_log.infof( "Nested swapchain config: extent=%ux%u images=%u usage=0x%x copy=%d", config.extent.width, config.extent.height, config.imageCount, unsigned(config.usage), int(config.copy) );
 +	uint32_t imageCount = config.imageCount;
  	uint32_t formatCount = pOutput->surfaceFormats.size();
  	uint32_t surfaceFormat = formatCount;
